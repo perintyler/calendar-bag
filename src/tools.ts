@@ -91,6 +91,47 @@ export const listEvents = defineTool({
   },
 });
 
+export const listCalendars = defineTool({
+  namespace: "calendar",
+  access: "read",
+  name: "list_calendars",
+  // Exists specifically so a caller can DISCOVER a calendar id rather than
+  // guess one — list_events only ever reads ONE calendar at a time
+  // (default "primary", or a caller-supplied calendarId), and there was
+  // previously no way to find, say, a secondary calendar a third-party
+  // integration (e.g. a PagerDuty schedule sync) writes its own events
+  // into. Without this, "which calendar has my on-call shifts" has no
+  // answer short of guessing IDs.
+  description: "List every calendar on this account (id, name, access role, primary flag) — use this to find a calendar's id before calling list_events on it",
+  secrets: GOOGLE_SECRETS,
+  schema: {
+    maxResults: z.number().int().min(1).max(250).optional().describe("Maximum number of calendars to return (1-250)"),
+  },
+  handler: async ({ maxResults }, context) => {
+    const calendar = getCalendarClient(context);
+    const response = await calendar.calendarList.list({ maxResults: maxResults ?? 250 });
+    const items = (response.data.items ?? []).map((c) => ({
+      id: c.id ?? "",
+      summary: c.summary ?? "(untitled)",
+      primary: c.primary ?? false,
+      accessRole: c.accessRole ?? null,
+      // A secondary calendar an integration writes into (rather than one
+      // you subscribed to) typically shows up as "owner" access with
+      // primary: false — surfaced as its own field since that is exactly
+      // the distinguishing signal for "is this mine to read from", not
+      // just "is this visible to me".
+    }));
+    return { items };
+  },
+  cliFormat: (result) => {
+    const r = result as { items: Array<{ id: string; summary: string; primary: boolean; accessRole: string | null }> };
+    if (!r.items.length) return "No calendars found.";
+    return r.items
+      .map((c) => `${c.primary ? "*" : " "} ${c.summary}  <${c.id}>  (${c.accessRole ?? "unknown"})`)
+      .join("\n");
+  },
+});
+
 export const calendarStatus = defineTool({
   namespace: "calendar",
   access: "read",
