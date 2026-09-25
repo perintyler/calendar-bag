@@ -8,9 +8,9 @@ importers:
 
   .:
     dependencies:
-      '@barry-rocks/sdk-bags':
-        specifier: link:../../barry/sdk/bags
-        version: link:../../barry/sdk/bags
+      '@barry-rocks/sdk':
+        specifier: link:../../barry/sdk/lib
+        version: link:../../barry/sdk/lib
       google-auth-library:
         specifier: 10.5.0
         version: 10.5.0
