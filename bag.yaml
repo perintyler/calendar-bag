@@ -1,2 +1,15 @@
 name: calendar
 description: Google Calendar management
+secrets:
+  GOOGLE_CLIENT_ID:
+    in: vault
+    item: GOOGLE_CLIENT_ID
+    field: password
+  GOOGLE_CLIENT_SECRET:
+    in: vault
+    item: GOOGLE_CLIENT_SECRET
+    field: password
+  GOOGLE_REFRESH_TOKEN:
+    in: vault
+    item: GOOGLE_REFRESH_TOKEN
+    field: password

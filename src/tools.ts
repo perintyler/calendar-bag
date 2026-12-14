@@ -1,19 +1,20 @@
-import { type ToolContext } from "@barry-rocks/sdk/bags";
+import { Barry } from "@barry-rocks/sdk";
+import { type ToolContext } from "@barry-rocks/sdk/tools";
 import { defineTool } from "@barry-rocks/sdk/tools";
 import { z } from "zod";
 import { google, calendar_v3 } from "googleapis";
 import type { OAuth2Client } from "google-auth-library";
 
 // GOOGLE_CLIENT_ID/SECRET and GOOGLE_REFRESH_TOKEN are OAuth secrets resolved
-// per-profile from context.secrets (see manifest). GOOGLE_CALENDAR_ID is config
+// per-profile from the bag SDK accessor (see manifest). GOOGLE_CALENDAR_ID is config
 // and stays in process.env.
 const GOOGLE_SECRETS = ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REFRESH_TOKEN"];
 
-function getOAuthClient(context?: ToolContext): { client: OAuth2Client | null; missing: string[] } {
+async function getOAuthClient(context?: ToolContext): Promise<{ client: OAuth2Client | null; missing: string[] }> {
   const missing: string[] = [];
-  const clientId = context?.secrets.GOOGLE_CLIENT_ID;
-  const clientSecret = context?.secrets.GOOGLE_CLIENT_SECRET;
-  const refreshToken = context?.secrets.GOOGLE_REFRESH_TOKEN;
+  const clientId = (await Barry.bag("calendar").secret("GOOGLE_CLIENT_ID"));
+  const clientSecret = (await Barry.bag("calendar").secret("GOOGLE_CLIENT_SECRET"));
+  const refreshToken = (await Barry.bag("calendar").secret("GOOGLE_REFRESH_TOKEN"));
 
   if (!clientId) missing.push("GOOGLE_CLIENT_ID");
   if (!clientSecret) missing.push("GOOGLE_CLIENT_SECRET");
@@ -27,8 +28,8 @@ function getOAuthClient(context?: ToolContext): { client: OAuth2Client | null; m
   return { client: oauth2Client, missing: [] };
 }
 
-function getCalendarClient(context?: ToolContext): calendar_v3.Calendar {
-  const { client, missing } = getOAuthClient(context);
+async function getCalendarClient(context?: ToolContext): Promise<calendar_v3.Calendar> {
+  const { client, missing } = (await getOAuthClient(context));
   if (!client || missing.length > 0) {
     throw new Error(`Missing required secrets: ${missing.join(", ")}. Add them to the active profile's secrets.`);
   }
@@ -52,8 +53,9 @@ export const listEvents = defineTool({
     pageToken: z.string().optional().describe("Token specifying which result page to return"),
     timeZone: z.string().optional().describe("Time zone used in the response (e.g. 'America/Los_Angeles')"),
   },
+  paths: [],
   handler: async ({ calendarId, timeMin, timeMax, maxResults, q, singleEvents, orderBy, pageToken, timeZone }, context) => {
-    const calendar = getCalendarClient(context);
+    const calendar = (await getCalendarClient(context));
     const resolvedCalendarId = calendarId || process.env.GOOGLE_CALENDAR_ID || "primary";
 
     let resolvedSingleEvents = singleEvents;
@@ -108,8 +110,9 @@ export const listCalendars = defineTool({
   schema: {
     maxResults: z.number().int().min(1).max(250).optional().describe("Maximum number of calendars to return (1-250)"),
   },
+  paths: [],
   handler: async ({ maxResults }, context) => {
-    const calendar = getCalendarClient(context);
+    const calendar = (await getCalendarClient(context));
     const response = await calendar.calendarList.list({ maxResults: maxResults ?? 250 });
     const items = (response.data.items ?? []).map((c) => ({
       id: c.id ?? "",
@@ -140,15 +143,16 @@ export const calendarStatus = defineTool({
   description: "Check Google Calendar MCP configuration status",
   secrets: GOOGLE_SECRETS,
   schema: {},
+  paths: [],
   handler: async (_params, context) => {
-    const { missing } = getOAuthClient(context);
+    const { missing } = (await getOAuthClient(context));
     const resolvedCalendarId = process.env.GOOGLE_CALENDAR_ID || "primary";
 
     if (missing.length > 0) {
       return { ok: false, missing, calendarId: resolvedCalendarId };
     }
 
-    const calendar = getCalendarClient(context);
+    const calendar = (await getCalendarClient(context));
     await calendar.calendarList.list({ maxResults: 1 });
     return { ok: true, calendarId: resolvedCalendarId };
   },
